@@ -13,34 +13,32 @@ import itertools
 NUM_COLORS = 7
 THUMBNAIL_SIZE = (256, 256)
 
-def posterize(image, num_colors):
-    """Return a new image that uses only num_colors colors, found with k-means."""
+
+def get_data_points(image: Image.Image) -> list[DataPoint]:
+    """Turn every pixel of the image into a 3-dimensional (R, G, B) DataPoint."""
     rgb = image.convert("RGB")
-    colors = list(rgb.getdata())  
-
-    points = [DataPoint(color) for color in colors]
-    original = {id(p): c for p, c in zip(points, colors)}
-
-    kmeans = KMeans(num_colors, points)
-    clusters = kmeans.run()
+    return [DataPoint(pixel) for pixel in rgb.getdata()]
 
 
-    cluster_color = {}
-    for cluster in clusters:
-        if not cluster.points:
-            continue
-        n = len(cluster.points)
-        avg = tuple(
-            round(sum(original[id(p)][i] for p in cluster.points) / n)
-            for i in range(3)
-        )
-        for p in cluster.points:
-            cluster_color[id(p)] = avg
+def cluster_colors(points: list[DataPoint], k: int) -> list[KMeans.Cluster]:
+    """Run the book's k-means on the color points and return the clusters."""
+    kmeans: KMeans[DataPoint] = KMeans(k, points)
+    return kmeans.run()
 
-    new_pixels = [cluster_color[id(p)] for p in points]
-    result = Image.new("RGB", rgb.size)
-    result.putdata(new_pixels)
-    return result
+
+def quantize_image(image: Image.Image, centroids: list[DataPoint]) -> Image.Image:
+    """Recolor image using only the centroid colors as the palette (no dithering)."""
+    palette_colors = [tuple(round(v) for v in c.dimensions) for c in centroids]
+ 
+    while len(palette_colors) < 256:
+        palette_colors.append(palette_colors[0])
+    flat_palette = list(itertools.chain.from_iterable(palette_colors))
+
+    palette_img = Image.new("P", (1, 1))
+    palette_img.putpalette(flat_palette)
+
+    quantized = image.convert("RGB").quantize(palette=palette_img, dither=Image.Dither.NONE)
+    return quantized.convert("RGB")
 
 
 if __name__ == "__main__":
@@ -48,8 +46,11 @@ if __name__ == "__main__":
     img = Image.open(img_path.absolute())
     thumbnail = img.copy()
     thumbnail.thumbnail(THUMBNAIL_SIZE)
-    
-    posterized_img = posterize(thumbnail, NUM_COLORS)
+
+    points = get_data_points(thumbnail)                     
+    clusters = cluster_colors(points, NUM_COLORS)
+    centroids = [cluster.centroid for cluster in clusters]
+    posterized_img = quantize_image(img, centroids)         
 
     posterized_img.save(Path(__file__).with_name('sunflowers_quantized.png'))
     posterized_img.show()
