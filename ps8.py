@@ -1,5 +1,5 @@
 # ps8.py
-# Completed by:
+# Completed by: Miles Smith
 
 # Please read the README completely before getting started
 # Please make sure you read Chapter 6 of CCSPiP
@@ -13,7 +13,35 @@ import itertools
 NUM_COLORS = 7
 THUMBNAIL_SIZE = (256, 256)
 
-# YOUR CODE HERE
+def posterize(image, num_colors):
+    """Return a new image that uses only num_colors colors, found with k-means."""
+    rgb = image.convert("RGB")
+    colors = list(rgb.getdata())  
+
+    points = [DataPoint(color) for color in colors]
+    original = {id(p): c for p, c in zip(points, colors)}
+
+    kmeans = KMeans(num_colors, points)
+    clusters = kmeans.run()
+
+
+    cluster_color = {}
+    for cluster in clusters:
+        if not cluster.points:
+            continue
+        n = len(cluster.points)
+        avg = tuple(
+            round(sum(original[id(p)][i] for p in cluster.points) / n)
+            for i in range(3)
+        )
+        for p in cluster.points:
+            cluster_color[id(p)] = avg
+
+    new_pixels = [cluster_color[id(p)] for p in points]
+    result = Image.new("RGB", rgb.size)
+    result.putdata(new_pixels)
+    return result
+
 
 if __name__ == "__main__":
     img_path = Path(__file__).with_name('sunflowers.jpeg')
@@ -21,8 +49,7 @@ if __name__ == "__main__":
     thumbnail = img.copy()
     thumbnail.thumbnail(THUMBNAIL_SIZE)
     
-    # YOUR CODE HERE
+    posterized_img = posterize(thumbnail, NUM_COLORS)
 
-    # you need to define posterized_img before this
     posterized_img.save(Path(__file__).with_name('sunflowers_quantized.png'))
     posterized_img.show()
